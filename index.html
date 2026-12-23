@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Подтверждение</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+    background: #f2f3f5;
+    color: #001a34;
+  }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .card {
+    background: #fff;
+    border-radius: 14px;
+    padding: 32px;
+    max-width: 400px;
+    width: 90%;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+    text-align: center;
+  }
+
+  .icon { font-size: 48px; margin-bottom: 12px; }
+  h1 { font-size: 20px; margin-bottom: 10px; }
+  p { font-size: 14px; color: #666; line-height: 1.6; margin-bottom: 22px; }
+
+  .captcha {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border: 2px solid #e0e4ea;
+    border-radius: 10px;
+    padding: 16px 18px;
+    background: #fafbfc;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.2s;
+  }
+
+  .captcha:hover { border-color: #005bff; }
+  .captcha.checked { border-color: #00c853; background: #f1fff5; }
+
+  .checkbox {
+    width: 26px;
+    height: 26px;
+    border: 2px solid #b8c0cc;
+    border-radius: 6px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    color: transparent;
+    transition: all 0.2s;
+  }
+
+  .captcha.checked .checkbox {
+    background: #00c853;
+    border-color: #00c853;
+    color: #fff;
+  }
+
+  .captcha-label { font-size: 15px; color: #333; }
+
+  .captcha-logo {
+    margin-left: auto;
+    font-size: 11px;
+    color: #999;
+    text-align: right;
+    line-height: 1.2;
+  }
+
+  /* === СКРИМЕР НА ВЕСЬ ЭКРАН === */
+  #scare {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    background: #000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    cursor: none;
+    overflow: hidden;
+  }
+
+  #scare img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    display: block;
+    user-select: none;
+    -webkit-user-drag: none;
+    pointer-events: none;
+  }
+
+  #scare.show {
+    display: flex;
+    animation: shake 0.15s infinite;
+  }
+
+  @keyframes shake {
+    0% { transform: translate(0,0); }
+    25% { transform: translate(-8px, 5px); }
+    50% { transform: translate(8px, -5px); }
+    75% { transform: translate(-5px, -8px); }
+    100% { transform: translate(5px, 8px); }
+  }
+
+  .flash {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    background: #fff;
+    z-index: 10000;
+    display: none;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<div class="card" id="card">
+  <div class="icon">🤖</div>
+  <h1>Подтвердите, что вы не робот</h1>
+  <p>Для продолжения подтвердите, что вы человек.</p>
+
+  <div class="captcha" id="captcha">
+    <div class="checkbox">✓</div>
+    <div class="captcha-label">Я не робот</div>
+    <div class="captcha-logo">reCAPTCHA<br>v3</div>
+  </div>
+</div>
+
+<div class="flash" id="flash"></div>
+<div id="scare">
+  <img id="scareImg" alt="">
+</div>
+
+<script>
+  const captcha = document.getElementById('captcha');
+  const scare = document.getElementById('scare');
+  const scareImg = document.getElementById('scareImg');
+  const flash = document.getElementById('flash');
+
+  // === ТВОЯ ГИФКА ===
+  const SCARE_IMAGE = 'scare.gif';
+
+  // === КРИК ===
+  const SCREAM_URL = 'scream.mp3';
+
+  // === ГРОМКОСТЬ: множитель (1 = обычная, 4 = в 4 раза громче) ===
+  const VOLUME_BOOST = 4;
+
+  let triggered = false;
+
+  captcha.addEventListener('click', () => {
+    if (triggered) return;
+    triggered = true;
+    captcha.classList.add('checked');
+
+    // Настоящий полноэкранный режим
+    const el = document.documentElement;
+    if (el.requestFullscreen) {
+      el.requestFullscreen().catch(() => {});
+    } else if (el.webkitRequestFullscreen) {
+      el.webkitRequestFullscreen();
+    }
+
+    setTimeout(triggerScare, 500);
+  });
+
+  function triggerScare() {
+    // Белая вспышка
+    flash.style.display = 'block';
+    setTimeout(() => { flash.style.display = 'none'; }, 100);
+
+    // Гифка на весь экран — остаётся до закрытия страницы
+    scareImg.src = SCARE_IMAGE;
+    scare.classList.add('show');
+
+    // === КРИК ЧЕРЕЗ WEB AUDIO С УСИЛЕНИЕМ ГРОМКОСТИ ===
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+
+    const audioEl = new Audio(SCREAM_URL);
+    audioEl.loop = true;           // бесконечный цикл
+    audioEl.crossOrigin = 'anonymous';
+
+    const source = ctx.createMediaElementSource(audioEl);
+
+    // Усилитель громкости
+    const gain = ctx.createGain();
+    gain.gain.value = VOLUME_BOOST;
+
+    // Лёгкий лимитер, чтобы не было дикого клиппинга
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -10;
+    comp.knee.value = 6;
+    comp.ratio.value = 12;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.25;
+
+    source.connect(gain);
+    gain.connect(comp);
+    comp.connect(ctx.destination);
+
+    // Запуск
+    audioEl.play().catch(() => {
+      console.warn('scream.mp3 не найден — звука не будет');
+    });
+
+    // Вибрация
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
+  }
+</script>
+</body>
+</html>
