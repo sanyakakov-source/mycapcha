@@ -2,10 +2,10 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Подтверждение</title>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
   html, body {
     width: 100%;
@@ -14,12 +14,15 @@
     font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
     background: #f2f3f5;
     color: #001a34;
+    -webkit-text-size-adjust: 100%;
+    touch-action: manipulation;
   }
 
   body {
     display: flex;
     align-items: center;
     justify-content: center;
+    min-height: 100dvh;
   }
 
   .card {
@@ -46,10 +49,13 @@
     background: #fafbfc;
     cursor: pointer;
     user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     transition: border-color 0.2s;
   }
 
   .captcha:hover { border-color: #005bff; }
+  .captcha:active { background: #eef3ff; }
   .captcha.checked { border-color: #00c853; background: #f1fff5; }
 
   .checkbox {
@@ -82,7 +88,7 @@
     line-height: 1.2;
   }
 
-  /* === СКРИМЕР НА ВЕСЬ ЭКРАН === */
+  /* === СКРИМЕР НА ВЕСЬ ЭКРАН (адаптивно под телефон) === */
   #scare {
     position: fixed;
     top: 0;
@@ -97,6 +103,8 @@
     z-index: 9999;
     cursor: none;
     overflow: hidden;
+    /* Учитываем «чёлку» и вырезы на телефоне */
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 
   #scare img {
@@ -105,11 +113,13 @@
     left: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    /* ГИФКА ВПИСЫВАЕТСЯ ЦЕЛИКОМ, БЕЗ ОБРЕЗКИ */
+    object-fit: contain;
     object-position: center;
     display: block;
     user-select: none;
     -webkit-user-drag: none;
+    -webkit-touch-callout: none;
     pointer-events: none;
   }
 
@@ -120,10 +130,10 @@
 
   @keyframes shake {
     0% { transform: translate(0,0); }
-    25% { transform: translate(-8px, 5px); }
-    50% { transform: translate(8px, -5px); }
-    75% { transform: translate(-5px, -8px); }
-    100% { transform: translate(5px, 8px); }
+    25% { transform: translate(-6px, 4px); }
+    50% { transform: translate(6px, -4px); }
+    75% { transform: translate(-4px, -6px); }
+    100% { transform: translate(4px, 6px); }
   }
 
   .flash {
@@ -137,6 +147,11 @@
     z-index: 10000;
     display: none;
     pointer-events: none;
+  }
+
+  /* На узких/вертикальных экранах уменьшаем тряску, чтобы не резалось */
+  @media (max-width: 600px) {
+    #scare.show { animation: shake 0.18s infinite; }
   }
 </style>
 </head>
@@ -171,17 +186,19 @@
   // === КРИК ===
   const SCREAM_URL = 'scream.mp3';
 
-  // === ГРОМКОСТЬ: множитель (1 = обычная, 4 = в 4 раза громче) ===
+  // === ГРОМКОСТЬ: множитель ===
   const VOLUME_BOOST = 4;
 
   let triggered = false;
 
-  captcha.addEventListener('click', () => {
+  // Обработка и клика, и тапа на телефоне
+  function onCaptchaTap(e) {
+    e.preventDefault();
     if (triggered) return;
     triggered = true;
     captcha.classList.add('checked');
 
-    // Настоящий полноэкранный режим
+    // Полноэкранный режим (на iOS Safari может не сработать — не страшно)
     const el = document.documentElement;
     if (el.requestFullscreen) {
       el.requestFullscreen().catch(() => {});
@@ -190,14 +207,17 @@
     }
 
     setTimeout(triggerScare, 500);
-  });
+  }
+
+  captcha.addEventListener('click', onCaptchaTap);
+  captcha.addEventListener('touchend', onCaptchaTap, { passive: false });
 
   function triggerScare() {
     // Белая вспышка
     flash.style.display = 'block';
     setTimeout(() => { flash.style.display = 'none'; }, 100);
 
-    // Гифка на весь экран — остаётся до закрытия страницы
+    // Гифка на весь экран
     scareImg.src = SCARE_IMAGE;
     scare.classList.add('show');
 
@@ -206,16 +226,15 @@
     const ctx = new AudioCtx();
 
     const audioEl = new Audio(SCREAM_URL);
-    audioEl.loop = true;           // бесконечный цикл
+    audioEl.loop = true;
     audioEl.crossOrigin = 'anonymous';
+    audioEl.setAttribute('playsinline', ''); // важно для iOS
 
     const source = ctx.createMediaElementSource(audioEl);
 
-    // Усилитель громкости
     const gain = ctx.createGain();
     gain.gain.value = VOLUME_BOOST;
 
-    // Лёгкий лимитер, чтобы не было дикого клиппинга
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10;
     comp.knee.value = 6;
@@ -227,14 +246,23 @@
     gain.connect(comp);
     comp.connect(ctx.destination);
 
-    // Запуск
+    // iOS иногда стартует контекст в suspended — будим
+    if (ctx.state === 'suspended') ctx.resume();
+
     audioEl.play().catch(() => {
-      console.warn('scream.mp3 не найден — звука не будет');
+      console.warn('scream.mp3 не найден или заблокирован — звука не будет');
     });
 
     // Вибрация
     if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
   }
+
+  // При повороте экрана — пересчитать размеры (на всякий случай)
+  window.addEventListener('resize', () => {
+    if (scare.classList.contains('show')) {
+      scare.style.height = window.innerHeight + 'px';
+    }
+  });
 </script>
 </body>
 </html>
